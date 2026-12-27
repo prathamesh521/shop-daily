@@ -76,9 +76,9 @@ jobs:
           ssh -i ~/.ssh/deploy_key "$USER@$HOST" '
             sudo rsync -a --delete \
               /tmp/ecommerce-deploy/ \
-              /var/www/ecommerce/ &&
-            sudo chown -R ec2-user:nginx /var/www/ecommerce &&
-            sudo chmod -R 755 /var/www/ecommerce &&
+              /var/www/ecommerce-project/ &&
+            sudo chown -R ec2-user:nginx /var/www/ecommerce-project &&
+            sudo chmod -R 755 /var/www/ecommerce-project &&
             rm -rf /tmp/ecommerce-deploy
           '
 
