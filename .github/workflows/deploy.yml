@@ -19,21 +19,26 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # 2. Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
+      # 3. Install dependencies
       - name: Install dependencies
         run: npm ci
 
+      # 4. Build React application
       - name: Build React application
         run: npm run build
 
+      # 5. Detect React build directory
       - name: Detect build directory
         run: |
           if [ -f "dist/index.html" ]; then
@@ -45,50 +50,82 @@ jobs:
             exit 1
           fi
 
+      # 6. Configure SSH
       - name: Configure SSH
         env:
           SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh
+
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
+
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
+      # 7. Test SSH connectivity
+      - name: Test SSH connectivity
+        env:
+          HOST: ${{ secrets.EC2_HOST }}
+          USER: ${{ secrets.EC2_USER }}
+        run: |
+          ssh -vv \
+            -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            "$USER@$HOST" \
+            "echo 'GitHub Actions connected to EC2 successfully'"
+
+      # 8. Upload React build
       - name: Upload React build
         env:
           HOST: ${{ secrets.EC2_HOST }}
           USER: ${{ secrets.EC2_USER }}
         run: |
-          ssh -i ~/.ssh/deploy_key "$USER@$HOST" \
+          ssh -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            "$USER@$HOST" \
             "mkdir -p /tmp/ecommerce-deploy"
 
-          scp -i ~/.ssh/deploy_key -r \
-            "${BUILD_DIR}/." \
+          scp -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            -r "${BUILD_DIR}/." \
             "$USER@$HOST:/tmp/ecommerce-deploy/"
 
+      # 9. Deploy files to Nginx directory
       - name: Deploy to Nginx
         env:
           HOST: ${{ secrets.EC2_HOST }}
           USER: ${{ secrets.EC2_USER }}
         run: |
-          ssh -i ~/.ssh/deploy_key "$USER@$HOST" '
-            sudo rsync -a --delete \
-              /tmp/ecommerce-deploy/ \
-              /var/www/ecommerce-project/ &&
-            sudo chown -R ec2-user:nginx /var/www/ecommerce-project &&
-            sudo chmod -R 755 /var/www/ecommerce-project &&
-            rm -rf /tmp/ecommerce-deploy
-          '
+          ssh -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            "$USER@$HOST" '
+              sudo rsync -a --delete \
+                /tmp/ecommerce-deploy/ \
+                /var/www/ecommerce-project/ &&
 
+              sudo chown -R ec2-user:nginx \
+                /var/www/ecommerce-project &&
+
+              sudo chmod -R 755 \
+                /var/www/ecommerce-project &&
+
+              rm -rf /tmp/ecommerce-deploy
+            '
+
+      # 10. Verify Nginx
       - name: Verify Nginx
         env:
           HOST: ${{ secrets.EC2_HOST }}
           USER: ${{ secrets.EC2_USER }}
         run: |
-          ssh -i ~/.ssh/deploy_key "$USER@$HOST" \
+          ssh -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            "$USER@$HOST" \
             "sudo systemctl is-active nginx"
 
+      # 11. Deployment successful
       - name: Deployment successful
         run: echo "React application deployed successfully!"
